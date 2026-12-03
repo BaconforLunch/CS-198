@@ -15,3 +15,9 @@ Notation "'__' '!->' v" := (t_empty v)
 
 Notation "x '!->' v ';' m" := (t_update m x v)
   (at level 100, v constr at level 100, right associativity).
+
+Check ( 
+  "bar" !-> true;
+  "foo" !-> true;
+  __    !-> false
+).

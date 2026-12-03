@@ -1,1 +1,1 @@
-Run ```make``` first in folder ```logic/```
+Run ```make``` first in folder ```logic/```, then reload server.

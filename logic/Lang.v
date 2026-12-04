@@ -4,8 +4,6 @@ From Logic Require Import Maps.
 
 (** Copied from PLF Imp.v *)
 
-Module NonLocalImp.
-
 Inductive result : Type :=
   | SNorm
   | SBreak
@@ -29,21 +27,20 @@ Inductive com : Type :=
 
 Declare Custom Entry com. 
 
-Notation "x" := x 
-  (in custom com at level 0, x constr at level 0).
-Notation "( x )" := x 
-  (in custom com, x at level 99).
-Notation "<{ e }>" := e 
-  (at level 0, e custom com at level 99).
-
-Notation "f x .. y" := (.. (f x) .. y)
-  (in custom com at level 0, only parsing, f constr at level 0, x constr at level 1, y constr at level 1).
 Notation "'true'"  := true (at level 1).
 Notation "'true'"  := BTrue 
   (in custom com at level 0).
 Notation "'false'" := false (at level 1).
 Notation "'false'" := BFalse 
   (in custom com at level 0).
+Notation "x" := x 
+  (in custom com at level 0, x constr at level 0).
+Notation "( x )" := x 
+  (in custom com, x at level 99).
+Notation "<{ e }>" := e 
+  (at level 0, e custom com at level 99).
+Notation "f x .. y" := (.. (f x) .. y)
+  (in custom com at level 0, only parsing, f constr at level 0, x constr at level 1, y constr at level 1).
 Notation "x * y"   := (AMult x y) 
   (in custom com at level 40, left associativity).
 Notation "x + y"   := (APlus x y) 
@@ -86,10 +83,8 @@ Notation "x ; y" := (CSeq x y)
   (in custom com at level 90, right associativity).
 
 Reserved Notation
-  "st0 '=[' c ']=>' st1"
-  (at level 40, c custom com at level 99,
-  st0 constr, st1 constr at next level,
-  format "'[hv' st0  =[ '/  ' '[' c ']' '/' ]=>  st1 ']'").
+  "st0 '=[' c ']=>' st1_r"
+  (at level 40, c custom com at level 99, st0 constr, st1_r constr at next level, format "'[hv' st0  =[ '/  ' '[' c ']' '/' ]=>  st1_r ']'").
 
 Inductive ceval : com -> state -> (state * result) -> Prop :=
   | E_Skip : forall st,
@@ -153,207 +148,205 @@ Inductive ceval : com -> state -> (state * result) -> Prop :=
     st' =[ c2 ]=> (st'', r) ->
     st  =[ try c1 catch c2 end ]=> (st'', r)
 
-  where "st0 =[ c ]=> st1" := (ceval c st0 st1).
+  where "st0 =[ c ]=> st1_r" := (ceval c st0 st1_r).
 
+Module TestDefinitions.
+  Check <{ skip }>.
+  Check <{ break }>.
+  Check <{ continue }>.
+  Check <{ throw }>.
+  Check <{ let X := 0 }>.
+  Check <{ let X := Y }>.
+  Check <{ return 42 }>.
+  Check <{ return X }>.
+  Check <{ let X := 1; let Y := 2; return X }>.
 
-Check <{ skip }>.
-Check <{ break }>.
-Check <{ continue }>.
-Check <{ throw }>.
-Check <{ let X := 0 }>.
-Check <{ let X := Y }>.
-Check <{ return 42 }>.
-Check <{ return X }>.
-Check <{ let X := 1; let Y := 2; return X }>.
-
-Check <{
-  if (X = 0) then
-    let X := 1;
-    break
-  else
-    continue
-  end
-}>.
-
-Check <{
-  while (X <= 10) do
-    if (X =5) then
+  Check <{
+    if (X = 0) then
+      let X := 1;
       break
     else
-      let X := X + 1
+      continue
     end
-  end
-}>.
+  }>.
 
-Check <{
-  try
-    if (Y = 0) then
-      throw
-    else
-      let Z := Y - 1
-    end;
-    return Z
-  catch
-    let Z := 0;
-    return Z
-  end
-}>.
-
-Check <{
-  if (X = 0) then
-    let X := 1;
-    break
-  else
-    continue
-  end
-}>.
-
-Check <{
-  while (X <= 10) do
-    if (X = 5) then
-      break
-    else
-      let X := (X + 1)
-    end
-  end
-}>.
-
-Check <{
-  try
-    if (Y = 0) then
-      throw
-    else
-      let Z := Y - 1
-    end;
-    return Z
-  catch
-    let Z := 0;
-    return Z
-  end
-}>.
-
-Definition my_subprog : com := <{ let X := X + 1 }>.
-Check <{ my_subprog; (let Y := X; skip) }>.
-
-Example ceval_example1:
-  empty_st =[
-    let X := 2;
-    if (X <= 1) then 
-      let Y := 3
-    else 
-      let Z := 4
-    end
-  ]=> ((Z !-> 4 ; X !-> 2), SNorm).
-Proof. 
-  eapply E_SeqNorm.
-  {
-    apply E_Asgn. 
-    reflexivity.
-  }
-  {
-    apply E_IfFalse.
-    { reflexivity. }
-    { 
-      apply E_Asgn. 
-      reflexivity. 
-    }
-  }
-Qed.
-
-Example ceval_example2:
-  empty_st =[
-    let X := 0;
-    let Y := 1;
-    let Z := 2
-  ]=> ((Z !-> 2 ; Y !-> 1 ; X !-> 0), SNorm).
-Proof.
-  eapply E_SeqNorm.
-  {
-    apply E_Asgn. 
-    reflexivity.
-  }
-  {
-    eapply E_SeqNorm.
-    {
-      apply E_Asgn.
-      reflexivity.
-    }
-    {
-      apply E_Asgn. 
-      reflexivity.
-    }
-  }
-Qed.
-
-Example ceval_while_throw_caught :
-  empty_st =[
-    try
-      while (X <= 5) do
-        if (X = 2) then
-          throw
-        else
-          let X := X + 1
-        end
-      end
-    catch
-      let Z := 99
-    end
-  ]=> ((Z !-> 99 ; X !-> 2), SNorm).
-Proof.
-  Admitted.
-
-Example ceval_while_return :
-  empty_st =[
+  Check <{
     while (X <= 10) do
-      if (X = 1) then
-        return (X + 41)
+      if (X =5) then
+        break
       else
         let X := X + 1
       end
-    end;
-    let Y := 100
-  ]=> ((X !-> 1), SRet 42).
-Proof.
-  Admitted.
-
-Example ceval_try_return_no_catch :
-  empty_st =[
-    try
-      let X := 3;
-      return (X * 2);
-      throw
-    catch
-      let X := 0
     end
-  ]=> ((X !-> 3), SRet 6).
-Proof.
-  Admitted.
+  }>.
 
-Example ceval_nested_try_rethrow :
-  empty_st =[
+  Check <{
     try
+      if (Y = 0) then
+        throw
+      else
+        let Z := Y - 1
+      end;
+      return Z
+    catch
+      let Z := 0;
+      return Z
+    end
+  }>.
+
+  Check <{
+    if (X = 0) then
+      let X := 1;
+      break
+    else
+      continue
+    end
+  }>.
+
+  Check <{
+    while (X <= 10) do
+      if (X = 5) then
+        break
+      else
+        let X := (X + 1)
+      end
+    end
+  }>.
+
+  Check <{
+    try
+      if (Y = 0) then
+        throw
+      else
+        let Z := Y - 1
+      end;
+      return Z
+    catch
+      let Z := 0;
+      return Z
+    end
+  }>.
+
+  Definition my_subprog : com := <{ let X := X + 1 }>.
+  Check <{ my_subprog; (let Y := X; skip) }>.
+
+  Example ceval_example1:
+    empty_st =[
+      let X := 2;
+      if (X <= 1) then 
+        let Y := 3
+      else 
+        let Z := 4
+      end
+    ]=> ((Z !-> 4 ; X !-> 2), SNorm).
+  Proof. 
+    eapply E_SeqNorm.
+    {
+      apply E_Asgn. 
+      reflexivity.
+    }
+    {
+      apply E_IfFalse.
+      { reflexivity. }
+      { 
+        apply E_Asgn. 
+        reflexivity. 
+      }
+    }
+  Qed.
+
+  Example ceval_example2:
+    empty_st =[
+      let X := 0;
+      let Y := 1;
+      let Z := 2
+    ]=> ((Z !-> 2 ; Y !-> 1 ; X !-> 0), SNorm).
+  Proof.
+    eapply E_SeqNorm.
+    {
+      apply E_Asgn. 
+      reflexivity.
+    }
+    {
+      eapply E_SeqNorm.
+      {
+        apply E_Asgn.
+        reflexivity.
+      }
+      {
+        apply E_Asgn. 
+        reflexivity.
+      }
+    }
+  Qed.
+
+  Example ceval_while_throw_caught :
+    empty_st =[
       try
+        while (X <= 5) do
+          if (X = 2) then
+            throw
+          else
+            let X := X + 1
+          end
+        end
+      catch
+        let Z := 99
+      end
+    ]=> ((Z !-> 99 ; X !-> 2), SNorm).
+  Proof.
+    Admitted.
+
+  Example ceval_while_return :
+    empty_st =[
+      while (X <= 10) do
+        if (X = 1) then
+          return (X + 41)
+        else
+          let X := X + 1
+        end
+      end;
+      let Y := 100
+    ]=> ((X !-> 1), SRet 42).
+  Proof.
+    Admitted.
+
+  Example ceval_try_return_no_catch :
+    empty_st =[
+      try
+        let X := 3;
+        return (X * 2);
         throw
       catch
-        let X := 1;
-        throw
+        let X := 0
       end
-    catch
-      let Y := X + 1
-    end
-  ]=> ((Y !-> 2 ; X !-> 1), SNorm).
-Proof.
-  Admitted.
+    ]=> ((X !-> 3), SRet 6).
+  Proof.
+    Admitted.
 
-Example ceval_while_false :
-  empty_st =[
-    let X := 10;
-    while (X <= 5) do
-      let X := 0
-    end
-  ]=> ((X !-> 10), SNorm).
-Proof.
-  Admitted.
+  Example ceval_nested_try_rethrow :
+    empty_st =[
+      try
+        try
+          throw
+        catch
+          let X := 1;
+          throw
+        end
+      catch
+        let Y := X + 1
+      end
+    ]=> ((Y !-> 2 ; X !-> 1), SNorm).
+  Proof.
+    Admitted.
 
-End NonLocalImp.
-
+  Example ceval_while_false :
+    empty_st =[
+      let X := 10;
+      while (X <= 5) do
+        let X := 0
+      end
+    ]=> ((X !-> 10), SNorm).
+  Proof.
+    Admitted.
+End TestDefinitions.

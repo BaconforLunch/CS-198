@@ -20,9 +20,10 @@ Notation "x '!->' v ';' m" := (t_update m x v)
 
 Notation "x '!->' v" := (x !-> v ; empty_st) (at level 100, right associativity).
 
-
-Check ( 
-  "bar" !-> true;
-  "foo" !-> true;
-  __    !-> false
-).
+Module TestDefinitions.
+  Check ( 
+    "bar" !-> true;
+    "foo" !-> true;
+    __    !-> false
+  ).
+End TestDefinitions.

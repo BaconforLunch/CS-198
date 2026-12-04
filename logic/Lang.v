@@ -38,30 +38,30 @@ Notation "<{ e }>" := e
 
 Notation "f x .. y" := (.. (f x) .. y)
   (in custom com at level 0, only parsing, f constr at level 0, x constr at level 1, y constr at level 1).
-Notation "x + y"   := (APlus x y) 
-  (in custom com at level 50, left associativity).
-Notation "x - y"   := (AMinus x y) 
-  (in custom com at level 50, left associativity).
-Notation "x * y"   := (AMult x y) 
-  (in custom com at level 40, left associativity).
 Notation "'true'"  := true (at level 1).
 Notation "'true'"  := BTrue 
   (in custom com at level 0).
 Notation "'false'" := false (at level 1).
 Notation "'false'" := BFalse 
   (in custom com at level 0).
+Notation "x * y"   := (AMult x y) 
+  (in custom com at level 40, left associativity).
+Notation "x + y"   := (APlus x y) 
+  (in custom com at level 50, left associativity).
+Notation "x - y"   := (AMinus x y) 
+  (in custom com at level 50, left associativity).
 Notation "x <= y"  := (BLe x y) 
-  (in custom com at level 70, no associativity).
+  (in custom com at level 55, no associativity).
 Notation "x > y"   := (BGt x y) 
-  (in custom com at level 70, no associativity).
+  (in custom com at level 55, no associativity).
 Notation "x = y"   := (BEq x y) 
-  (in custom com at level 70, no associativity).
+  (in custom com at level 55, no associativity).
 Notation "x <> y"  := (BNeq x y) 
-  (in custom com at level 70, no associativity).
-Notation "x && y"  := (BAnd x y) 
-  (in custom com at level 80, left associativity).
+  (in custom com at level 55, no associativity).
 Notation "'~' b"   := (BNot b) 
-  (in custom com at level 75, right associativity).
+  (in custom com at level 60, right associativity).
+Notation "x && y"  := (BAnd x y) 
+  (in custom com at level 65, left associativity).
 
 Notation "'skip'" := CSkip 
   (in custom com at level 0).
@@ -73,9 +73,9 @@ Notation "'throw'" := CThrow
   (in custom com at level 0).
 
 Notation "'let' x ':=' y" := (CAsgn x y)
-  (in custom com at level 10, x constr, y constr, no associativity).
+  (in custom com at level 85, x constr at level 0, y at level 85, no associativity).
 Notation "'return' x" := (CReturn x) 
-  (in custom com at level 88, x constr).
+  (in custom com at level 88, x at level 85).
 Notation "'if' x 'then' y 'else' z 'end'" := (CIf x y z)
   (in custom com at level 89, x at level 99, y at level 99, z at level 99, left associativity).
 Notation "'while' x 'do' y 'end'" := (CWhile x y)
@@ -167,7 +167,7 @@ Check <{ return X }>.
 Check <{ let X := 1; let Y := 2; return X }>.
 
 Check <{
-  if (BEq X 0) then
+  if (X = 0) then
     let X := 1;
     break
   else
@@ -176,21 +176,21 @@ Check <{
 }>.
 
 Check <{
-  while (BLe X 10) do
-    if (BEq X 5) then
+  while (X <= 10) do
+    if (X =5) then
       break
     else
-      let X := APlus X 1
+      let X := X + 1
     end
   end
 }>.
 
 Check <{
   try
-    if (BEq Y 0) then
+    if (Y = 0) then
       throw
     else
-      let Z := AMinus Y 1
+      let Z := Y - 1
     end;
     return Z
   catch
@@ -199,7 +199,40 @@ Check <{
   end
 }>.
 
-Definition my_subprog : com := <{ let X := APlus X 1 }>.
+Check <{
+  if (X = 0) then
+    let X := 1;
+    break
+  else
+    continue
+  end
+}>.
+
+Check <{
+  while (X <= 10) do
+    if (X = 5) then
+      break
+    else
+      let X := (X + 1)
+    end
+  end
+}>.
+
+Check <{
+  try
+    if (Y = 0) then
+      throw
+    else
+      let Z := Y - 1
+    end;
+    return Z
+  catch
+    let Z := 0;
+    return Z
+  end
+}>.
+
+Definition my_subprog : com := <{ let X := X + 1 }>.
 Check <{ my_subprog; (let Y := X; skip) }>.
 
 Example ceval_example1:
@@ -226,6 +259,101 @@ Proof.
     }
   }
 Qed.
+
+Example ceval_example2:
+  empty_st =[
+    let X := 0;
+    let Y := 1;
+    let Z := 2
+  ]=> ((Z !-> 2 ; Y !-> 1 ; X !-> 0), SNorm).
+Proof.
+  eapply E_SeqNorm.
+  {
+    apply E_Asgn. 
+    reflexivity.
+  }
+  {
+    eapply E_SeqNorm.
+    {
+      apply E_Asgn.
+      reflexivity.
+    }
+    {
+      apply E_Asgn. 
+      reflexivity.
+    }
+  }
+Qed.
+
+Example ceval_while_throw_caught :
+  empty_st =[
+    try
+      while (X <= 5) do
+        if (X = 2) then
+          throw
+        else
+          let X := X + 1
+        end
+      end
+    catch
+      let Z := 99
+    end
+  ]=> ((Z !-> 99 ; X !-> 2), SNorm).
+Proof.
+  Admitted.
+
+Example ceval_while_return :
+  empty_st =[
+    while (X <= 10) do
+      if (X = 1) then
+        return (X + 41)
+      else
+        let X := X + 1
+      end
+    end;
+    let Y := 100
+  ]=> ((X !-> 1), SRet 42).
+Proof.
+  Admitted.
+
+Example ceval_try_return_no_catch :
+  empty_st =[
+    try
+      let X := 3;
+      return (X * 2);
+      throw
+    catch
+      let X := 0
+    end
+  ]=> ((X !-> 3), SRet 6).
+Proof.
+  Admitted.
+
+Example ceval_nested_try_rethrow :
+  empty_st =[
+    try
+      try
+        throw
+      catch
+        let X := 1;
+        throw
+      end
+    catch
+      let Y := X + 1
+    end
+  ]=> ((Y !-> 2 ; X !-> 1), SNorm).
+Proof.
+  Admitted.
+
+Example ceval_while_false :
+  empty_st =[
+    let X := 10;
+    while (X <= 5) do
+      let X := 0
+    end
+  ]=> ((X !-> 10), SNorm).
+Proof.
+  Admitted.
 
 End NonLocalImp.
 

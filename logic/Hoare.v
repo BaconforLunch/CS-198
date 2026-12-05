@@ -5,23 +5,26 @@ From Logic Require Import Expr.
 (** Copied from PLF Hoare.v *)
 
 Definition Assertion := state -> Prop.
-
+Definition ResultAssn := result -> Assertion.
 Definition Aexp : Type := state -> nat.
 
 Definition assert_of_Prop (P : Prop) : Assertion := fun _ => P.
 Definition Aexp_of_nat (n : nat) : Aexp := fun _ => n.
 Definition Aexp_of_aexp (a : aexp) : Aexp := fun st => aeval st a.
 Definition bassertion b : Assertion := fun st => (beval st b = true).
+Definition rassert (P : Assertion) : ResultAssn := fun _ => P.
 
 Coercion assert_of_Prop : Sortclass >-> Assertion.
 Coercion Aexp_of_nat : nat >-> Aexp.
 Coercion Aexp_of_aexp : aexp >-> Aexp.
 Coercion bassertion : bexp >-> Assertion.
+Coercion rassert : Assertion >-> ResultAssn.
 
 Arguments assert_of_Prop /.
 Arguments Aexp_of_nat /.
 Arguments Aexp_of_aexp /.
 Arguments bassertion /.
+Arguments rassert /.
 
 Declare Custom Entry assn. (* The grammar for Hoare logic Assertions *)
 Declare Scope assertion_scope.
@@ -102,19 +105,19 @@ Notation "{{ P }} c {{ Q }}" :=
   (forall st st' r,
     st =[ c ]=> (st', r) ->
     P st ->
-    Q st'
+    Q r st'
   )
   (at level 2, P custom assn at level 99, c custom com at level 99, Q custom assn at level 99): hoare_spec_scope.
 
-Theorem hoare_post_true : forall (P Q : Assertion) c,
-  (forall st, Q st) ->
+Theorem hoare_post_true : forall (P : Assertion) (Q : ResultAssn) c,
+  (forall r st, Q r st) ->
   {{P}} c {{Q}}.
 Proof.
   intros.
   apply H.
 Qed.
 
-Theorem hoare_pre_false : forall (P Q : Assertion) c,
+Theorem hoare_pre_false : forall (P : Assertion) (Q : ResultAssn) c,
   (forall st, ~ (P st)) ->
   {{P}} c {{Q}}.
 Proof.
@@ -126,12 +129,13 @@ Qed.
 (** Proof Rules*)
 
 Theorem hoare_skip : forall P,
-  {{P}} skip {{P}}.
+  {{P}} skip {{$(rassert P)}}.
 Proof.
   Admitted.
 
-Theorem hoare_seq : forall P Q R c1 c2,
-  {{Q}} c2 {{R}} ->
+Theorem hoare_seq : forall (P : Assertion) (Q R : ResultAssn) c1 c2,
+  {{$(Q SNorm)}} c2 {{R}} ->
+  (forall st r, r <> SNorm -> Q r st -> R r st) ->
   {{P}} c1 {{Q}} ->
   {{P}} c1; c2 {{R}}.
 Proof.
@@ -156,7 +160,7 @@ Module ExampleAssertionSub.
 End ExampleAssertionSub.
 
 Theorem hoare_asgn : forall Q X (a:aexp),
-  {{Q [X |-> a]}} let X := a {{Q}}.
+  {{$(Q SNorm) [X |-> a]}} let X := a {{Q}}.
 Proof.
   Admitted.
 
@@ -168,57 +172,58 @@ Proof.
   Admitted.
 
 Theorem hoare_while : forall P (b:bexp) c,
-  {{P /\ b}} c {{P}} ->
-  {{P}} while b do c end {{P /\ ~ b}}.
+  {{$(P SNorm) /\ b}} c {{P}} ->
+  (forall st r, r = SNorm \/ r = SCont \/ r = SBreak -> P r st -> P SNorm st) ->
+  {{$(P SNorm)}} while b do c end {{P}}.
 Proof.
   Admitted.
 
 Theorem hoare_break : forall P,
-  {{P}} break {{P}}.
+  {{P}} break {{$(rassert P)}}.
 Proof.
   Admitted.
 
 Theorem hoare_continue : forall P,
-  {{P}} continue {{P}}.
+  {{P}} continue {{$(rassert P)}}.
 Proof.
   Admitted.
 
 Theorem hoare_throw : forall P,
-  {{P}} throw {{P}}.
+  {{P}} throw {{$(rassert P)}}.
 Proof.
   Admitted.
 
 Theorem hoare_try : forall P Q c1 c2,
   {{P}} c1 {{Q}} ->
-  {{P}} c2 {{Q}} ->
+  {{$(Q SExn)}} c2 {{Q}} ->
   {{P}} try c1 catch c2 end {{Q}}.
 Proof.
   Admitted.
 
 Theorem hoare_return : forall P (a:aexp),
-  {{P}} return a {{P}}.
+  {{P}} return a {{$(rassert P)}}.
 Proof.
   Admitted.
 
 (** Consequence Rules *)
-Theorem hoare_consequence_pre : forall (P P' Q : Assertion) c,
+Theorem hoare_consequence_pre : forall P P' Q c,
   {{P'}} c {{Q}} ->
   P ->> P' ->
   {{P}} c {{Q}}.
 Proof.
   Admitted.
 
-Theorem hoare_consequence_post : forall (P Q Q' : Assertion) c,
+Theorem hoare_consequence_post : forall P Q Q' c,
   {{P}} c {{Q'}} ->
-  Q' ->> Q ->
+  (forall r, Q' r ->> Q r) ->
   {{P}} c {{Q}}.
 Proof.
   Admitted.
 
-Theorem hoare_consequence : forall (P P' Q Q' : Assertion) c,
+Theorem hoare_consequence : forall P P' Q Q' c,
   {{P'}} c {{Q'}} ->
   P ->> P' ->
-  Q' ->> Q ->
+  (forall r, Q' r ->> Q r) ->
   {{P}} c {{Q}}.
 Proof.
   Admitted.

@@ -5,11 +5,11 @@ From Logic Require Import Maps.
 (** Copied from PLF Imp.v *)
 
 Inductive result : Type :=
-  | SNorm
-  | SBreak
-  | SCont
-  | SExn
-  | SRet (v : nat)
+  | RNorm
+  | RBreak
+  | RCont
+  | RExn
+  | RRet (v : nat)
   .
 
 Inductive com : Type :=
@@ -23,6 +23,7 @@ Inductive com : Type :=
   | CTry (c1 c2 : com)
   | CReturn (a : aexp)
   | CContinue
+  | CChoice (c1 c2 : com)
   .
 
 Declare Custom Entry com. 
@@ -81,6 +82,8 @@ Notation "'try' x 'catch' y 'end'" := (CTry x y)
   (in custom com at level 89, x at level 99, y at level 99, left associativity).
 Notation "x ; y" := (CSeq x y) 
   (in custom com at level 90, right associativity).
+Notation "x '|' y" := (CChoice x y)
+  (in custom com at level 91, left associativity).
 
 Reserved Notation
   "st0 '=[' c ']=>' st1_r"
@@ -88,27 +91,27 @@ Reserved Notation
 
 Inductive ceval : com -> state -> (state * result) -> Prop :=
   | E_Skip : forall st,
-    st =[ skip ]=> (st, SNorm)
+    st =[ skip ]=> (st, RNorm)
   | E_Break : forall st,
-    st =[ break ]=> (st, SBreak)
+    st =[ break ]=> (st, RBreak)
   | E_Continue : forall st,
-    st =[ continue ]=> (st, SCont)
+    st =[ continue ]=> (st, RCont)
   | E_Throw : forall st,
-    st =[ throw ]=> (st, SExn)
+    st =[ throw ]=> (st, RExn)
   | E_Return : forall st a n,
     aeval st a = n ->
-    st =[ return a ]=> (st, SRet n)
+    st =[ return a ]=> (st, RRet n)
   | E_Asgn  : forall st a n x,
     aeval st a = n ->
-    st =[ let x := a ]=> ((x !-> n ; st), SNorm)
+    st =[ let x := a ]=> ((x !-> n ; st), RNorm)
   
   | E_SeqNorm : forall c1 c2 st st' st'' r2,
-    st  =[ c1 ]=> (st', SNorm)  ->
+    st  =[ c1 ]=> (st', RNorm)  ->
     st' =[ c2 ]=> (st'', r2) ->
     st  =[ c1 ; c2 ]=> (st'', r2)
   | E_SeqShort : forall c1 c2 st st' r1,
     st  =[ c1 ]=> (st', r1) ->
-    r1 <> SNorm ->
+    r1 <> RNorm ->
     st  =[ c1 ; c2 ]=> (st', r1)
 
   | E_IfTrue : forall st st' b c1 c2 r,
@@ -122,31 +125,38 @@ Inductive ceval : com -> state -> (state * result) -> Prop :=
 
   | E_WhileFalse : forall b st c,
     beval st b = false ->
-    st =[ while b do c end ]=> (st, SNorm)
+    st =[ while b do c end ]=> (st, RNorm)
   | E_WhileTrue : forall b st st' st'' c r1 rn,
     beval st b = true ->
     st  =[ c ]=> (st', r1) ->
-    (r1 = SNorm \/ r1 = SCont) ->
+    (r1 = RNorm \/ r1 = RCont) ->
     st' =[ while b do c end ]=> (st'', rn) ->
     st  =[ while b do c end ]=> (st'', rn)
   | E_WhileBreak : forall b st st' c,
     beval st b = true ->
-    st  =[ c ]=> (st', SBreak) ->
-    st  =[ while b do c end ]=> (st', SNorm)
+    st  =[ c ]=> (st', RBreak) ->
+    st  =[ while b do c end ]=> (st', RNorm)
   | E_WhileStop : forall b st st' c r,
     beval st b = true ->
     st  =[ c ]=> (st', r) ->
-    r <> SNorm -> r <> SCont -> r <> SBreak ->
+    r <> RNorm -> r <> RCont -> r <> RBreak ->
     st  =[ while b do c end ]=> (st', r)
   
   | E_TryNorm : forall st st' c1 c2 r,
     st  =[ c1 ]=> (st', r) ->
-    r <> SExn ->
+    r <> RExn ->
     st  =[ try c1 catch c2 end ]=> (st', r)
   | E_TryCatch : forall st st' st'' c1 c2 r,
-    st  =[ c1 ]=> (st', SExn) ->
+    st  =[ c1 ]=> (st', RExn) ->
     st' =[ c2 ]=> (st'', r) ->
     st  =[ try c1 catch c2 end ]=> (st'', r)
+  
+  | E_ChoiceL : forall st st' c1 c2 r,
+    st  =[ c1 ]=> (st', r) ->
+    st  =[ c1 | c2 ]=> (st', r)
+  | E_ChoiceR : forall st st' c1 c2 r,
+    st  =[ c2 ]=> (st', r) ->
+    st  =[ c1 | c2 ]=> (st', r)
 
   where "st0 =[ c ]=> st1_r" := (ceval c st0 st1_r).
 
@@ -238,7 +248,7 @@ Module TestDefinitions.
       else 
         let Z := 4
       end
-    ]=> ((Z !-> 4 ; X !-> 2), SNorm).
+    ]=> ((Z !-> 4 ; X !-> 2), RNorm).
   Proof. 
     eapply E_SeqNorm.
     {
@@ -260,7 +270,7 @@ Module TestDefinitions.
       let X := 0;
       let Y := 1;
       let Z := 2
-    ]=> ((Z !-> 2 ; Y !-> 1 ; X !-> 0), SNorm).
+    ]=> ((Z !-> 2 ; Y !-> 1 ; X !-> 0), RNorm).
   Proof.
     eapply E_SeqNorm.
     {
@@ -293,7 +303,7 @@ Module TestDefinitions.
       catch
         let Z := 99
       end
-    ]=> ((Z !-> 99 ; X !-> 2), SNorm).
+    ]=> ((Z !-> 99 ; X !-> 2), RNorm).
   Proof.
     Admitted.
 
@@ -307,7 +317,7 @@ Module TestDefinitions.
         end
       end;
       let Y := 100
-    ]=> ((X !-> 1), SRet 42).
+    ]=> ((X !-> 1), RRet 42).
   Proof.
     Admitted.
 
@@ -320,7 +330,7 @@ Module TestDefinitions.
       catch
         let X := 0
       end
-    ]=> ((X !-> 3), SRet 6).
+    ]=> ((X !-> 3), RRet 6).
   Proof.
     Admitted.
 
@@ -336,7 +346,7 @@ Module TestDefinitions.
       catch
         let Y := X + 1
       end
-    ]=> ((Y !-> 2 ; X !-> 1), SNorm).
+    ]=> ((Y !-> 2 ; X !-> 1), RNorm).
   Proof.
     Admitted.
 
@@ -346,7 +356,21 @@ Module TestDefinitions.
       while (X <= 5) do
         let X := 0
       end
-    ]=> ((X !-> 10), SNorm).
+    ]=> ((X !-> 10), RNorm).
+  Proof.
+    Admitted.
+  
+  Example ceval_choice_right :
+    empty_st =[
+      let X := 1 | let X := 2
+    ]=> ((X !-> 2), RNorm).
+  Proof.
+    Admitted.
+
+  Example ceval_choice_impossible :
+    ~ (empty_st =[
+      let X := 1 | let X := 2
+    ]=> ((X !-> 3), RNorm)).
   Proof.
     Admitted.
 End TestDefinitions.

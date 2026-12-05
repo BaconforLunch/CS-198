@@ -134,8 +134,8 @@ Proof.
   Admitted.
 
 Theorem hoare_seq : forall (P : Assertion) (Q R : ResultAssn) c1 c2,
-  {{$(Q SNorm)}} c2 {{R}} ->
-  (forall st r, r <> SNorm -> Q r st -> R r st) ->
+  {{$(Q RNorm)}} c2 {{R}} ->
+  (forall st r, r <> RNorm -> Q r st -> R r st) ->
   {{P}} c1 {{Q}} ->
   {{P}} c1; c2 {{R}}.
 Proof.
@@ -160,7 +160,7 @@ Module ExampleAssertionSub.
 End ExampleAssertionSub.
 
 Theorem hoare_asgn : forall Q X (a:aexp),
-  {{$(Q SNorm) [X |-> a]}} let X := a {{Q}}.
+  {{$(Q RNorm) [X |-> a]}} let X := a {{Q}}.
 Proof.
   Admitted.
 
@@ -172,9 +172,9 @@ Proof.
   Admitted.
 
 Theorem hoare_while : forall P (b:bexp) c,
-  {{$(P SNorm) /\ b}} c {{P}} ->
-  (forall st r, r = SNorm \/ r = SCont \/ r = SBreak -> P r st -> P SNorm st) ->
-  {{$(P SNorm)}} while b do c end {{P}}.
+  {{$(P RNorm) /\ b}} c {{P}} ->
+  (forall st r, r = RNorm \/ r = RCont \/ r = RBreak -> P r st -> P RNorm st) ->
+  {{$(P RNorm)}} while b do c end {{P}}.
 Proof.
   Admitted.
 
@@ -195,13 +195,20 @@ Proof.
 
 Theorem hoare_try : forall P Q c1 c2,
   {{P}} c1 {{Q}} ->
-  {{$(Q SExn)}} c2 {{Q}} ->
+  {{$(Q RExn)}} c2 {{Q}} ->
   {{P}} try c1 catch c2 end {{Q}}.
 Proof.
   Admitted.
 
 Theorem hoare_return : forall P (a:aexp),
   {{P}} return a {{$(rassert P)}}.
+Proof.
+  Admitted.
+
+Theorem hoare_choice : forall P Q c1 c2,
+  {{P}} c1 {{Q}} ->
+  {{P}} c2 {{Q}} ->
+  {{P}} c1 | c2 {{Q}}.
 Proof.
   Admitted.
 
